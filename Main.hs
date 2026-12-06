@@ -27,7 +27,6 @@ options =
     , Option ['m'] ["move"] (ReqArg Move "<num>") "Moves and prints the resulting board"
     , Option ['f'] ["file"] (ReqArg File "<fname>") "Gets the file for default behavior"
     , Option ['d'] ["depth"] (ReqArg Depth "<depth>") "Specify's non-default cutoff depth"
-        
     ]
     
 main :: IO ()
@@ -42,10 +41,31 @@ main = do
     putStrLn ("Errors Result: ")
     putStrLn $ show $ errors
     
-    --dispatch flags inputs errors = 0
-    
+    dispatch flags inputs errors
 
+dispatch flags input errors
+    | Help `elem` flags
+    || not (null errors) = printHelp errors
+    | Winner `elem` flags = printBestMove
+    | Move `elem` flags = makeMove flags inputs -- Moves and prints the result of the game to stdout
+    | Interactive `elem` flags = interactiveGame flags inputs -- Starts an interactive game, uses a game file if provided
+    | otherwise = printGoodMove -- Default behavior, outputs a "good" move using a reasonable cutoff depth
+
+
+    
+    --otherwise = printHelp errors
     --putStr "File Path?: "
     --filePath <- getLine
     --game <- loadGame filePath
     --putBestMove game 
+
+printBestMove flags = putStrLn "This is the best move?"
+
+makeMove flags inputs = putStrLn "I made a move"
+
+interactiveGame flags inputs = putStrLn "Game interacted with"
+
+printGoodMove = putStrLn "A pretty good move"
+
+printHelp :: [String] -> IO ()
+printHelp errors = putStrLn $ (unlines errors) ++ (usageInfo "Fortunes [options] [file]" options)
