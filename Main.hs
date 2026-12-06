@@ -1,6 +1,7 @@
 module Main where
 import Mancala
 import Solve
+import GameIO
 import Data.List (intercalate)
 import Data.List.Split (splitOn)
 import Debug.Trace
@@ -36,20 +37,24 @@ main = do
     
     putStrLn ("Opts Result: ")
     putStrLn $ show $ flags
-    putStrLn ("Non Opts Result: ")
-    putStrLn $ show $ inputs
-    putStrLn ("Errors Result: ")
-    putStrLn $ show $ errors
+    --putStrLn ("Non Opts Result: ")
+    --putStrLn $ show $ inputs
+    --putStrLn ("Errors Result: ")
+    --putStrLn $ show $ errors
     
     dispatch flags inputs errors
 
-dispatch flags input errors
+dispatch flags inputs errors
     | Help `elem` flags
     || not (null errors) = printHelp errors
-    | Winner `elem` flags = printBestMove
-    | Move `elem` flags = makeMove flags inputs -- Moves and prints the result of the game to stdout
+    | Winner `elem` flags = printBestMove flags inputs
+    | any isMove flags = doMove flags inputs 
     | Interactive `elem` flags = interactiveGame flags inputs -- Starts an interactive game, uses a game file if provided
-    | otherwise = printGoodMove -- Default behavior, outputs a "good" move using a reasonable cutoff depth
+    | otherwise = doGoodMove flags inputs -- Default behavior, outputs a "good" move using a reasonable cutoff depth
+    where
+        --hasMove = any isMove flags
+        isMove (Move _) = True
+        isMove _ = False
 
 
     
@@ -59,13 +64,42 @@ dispatch flags input errors
     --game <- loadGame filePath
     --putBestMove game 
 
-printBestMove flags = putStrLn "This is the best move?"
+-- Handles behavior when the winner flag is provided
+printBestMove flags inputs = do
+    game <- getGame flags
+    putBestMove game
 
-makeMove flags inputs = putStrLn "I made a move"
+-- Handles behavior when the move flag is provided
+doMove flags inputs = do
+    putStrLn "I made a move"
+    game <- getGame flags
+    let move = getMove flags
+    let modifiedGame = makeMove game move
+    case modifiedGame of 
+        Nothing -> putStrLn "Invalid Move Provided!"
+        Just (modifiedGame) -> 
+            if Verbose `elem` flags then 
+                putStrLn $ showGame $ modifiedGame
+            else
+                putStrLn $ prettyPrint modifiedGame
+
+doGoodMove flags inputs = 
+    putStrLn "A pretty good move"
+    
 
 interactiveGame flags inputs = putStrLn "Game interacted with"
 
-printGoodMove = putStrLn "A pretty good move"
+-- Allows us to set a default game when one isn't provided.
+getGame :: [Flag] -> IO Game
+getGame [] = loadGame "testGames/defaultGame.txt"
+getGame (File str:_) = loadGame str
+getGame (_:flags) = getGame flags
+
+-- Dispatch guarantees that flags contains a move 
+getMove :: [Flag] -> Int
+getMove [] = error "No move found?"
+getMove (Move str:_) = read str
+getMove (_:flags) = getMove flags
 
 printHelp :: [String] -> IO ()
 printHelp errors = putStrLn $ (unlines errors) ++ (usageInfo "Fortunes [options] [file]" options)

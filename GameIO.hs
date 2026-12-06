@@ -44,8 +44,8 @@ prettyPrintRows bottom@(b:bs) top@(t:ts)
 
 -- Game file format example:
 --One                   <- Player to move
---2,1,3,4,5,6           <- PLayer1 Rows [Man, ... , Cala]
---6,4,7,2,1,0           <- Player2 Rows [Cala, ..., Man]
+--2,1,3,4,5,1,6           <- PLayer1 Rows [Man, ... , Cala]
+--6,4,7,2,1,1,0           <- Player2 Rows [Cala, ..., Man]
 
 readGame :: String -> Game
 readGame gameStr = (player, (r1, r2))
@@ -55,9 +55,11 @@ readGame gameStr = (player, (r1, r2))
         r1 = map (\e -> read e) (splitOn "," p1Rows)
         r2 = map (\e -> read e) (splitOn "," p2Rows)
 
+-- Corrected for Sprint 3
 showGame :: Game -> String
 showGame (player, (p1Rows, p2Rows)) = show player ++ "\n" ++ l1 ++ "\n" ++ l2
     where
+        --Drops and inits used to remove "[" and "]".
         l1 = drop 1 $ init $ show p1Rows
         l2 = drop 1 $ init $ show p2Rows
 
@@ -77,8 +79,12 @@ loadGame filePath = do
 putBestMove :: Game -> IO ()
 putBestMove game = do
     let player = fst game
-    let bestMoveStr = show $ bestMove game
-    putStrLn ("Best move is player " ++ show player ++ " on " ++ bestMoveStr ++ " to force a ...")
+    let (outcome, bestMove) = bestMoveWithOutcome game
+    let (Won winner) = outcome
+    case bestMove of
+        Nothing -> putStrLn "No best move found"
+        Just move ->      
+            putStrLn ("Best move is player " ++ show player ++ " on " ++ (show move) ++ " to force a win for player" ++ (show winner))
 
 --
 main :: IO ()
