@@ -4,6 +4,7 @@ import Solve
 import GameIO
 import Data.List (intercalate)
 import Data.List.Split (splitOn)
+import Text.Read (readMaybe)
 import Data.Maybe
 import Debug.Trace
 import System.Console.GetOpt
@@ -36,8 +37,8 @@ main = do
     args <- getArgs
     let (flags, inputs, errors) = getOpt Permute options args
     
-    putStrLn ("Opts Result: ")
-    putStrLn $ show $ flags
+    --putStrLn ("Opts Result: ")
+    --putStrLn $ show $ flags
     --putStrLn ("Non Opts Result: ")
     --putStrLn $ show $ inputs
     --putStrLn ("Errors Result: ")
@@ -81,24 +82,29 @@ doMove flags inputs = do
             else
                 putStrLn $ prettyPrint modifiedGame
 
-doGoodMove :: [Flag] -> [String] -> IO ()
-doGoodMove flags inputs = 
+doGoodMove :: [Flag] -> [String] -> IO () -- TODO when cutoff depth is implemented
+doGoodMove flags inputs = do
+    game <- getGame flags
     putStrLn "A pretty good move"
     
 interactiveGame :: [Flag] -> [String] -> IO ()
 interactiveGame flags inputs = do 
     initialGame <- getGame flags
     let initialPlayer = fst initialGame
+
     doInteractiveStep flags initialGame (initialPlayer == Two)
 
 doInteractiveStep :: [Flag] -> Game -> Bool -> IO ()
 doInteractiveStep flags game isBotMove
     -- Print the winner if there is one. This also escapes the cycle of Samsara.
-    | currentOutcome /= "No Winner Yet!" = putStrLn currentOutcome
+    | currentOutcome /= "No Winner Yet!" = do
+        putStrLn $ prettyPrintMini $ game
+        putStrLn currentOutcome
     | otherwise = do
-        newMove <- getInteractiveMove flags game isBotMove
+        putStrLn $ prettyPrintMini game
+        newMove <- getInteractiveMove flags game
         modifiedGame <- doInteractiveMove game newMove
-        putStrLn "Did one step!"
+        --putStrLn "Did one step!"
         -- Recurse and continue the game if there is no winner. Make sure that we switch whether it is the bot's turn next.
         doInteractiveStep flags modifiedGame (not isBotMove)
     where currentOutcome = checkWinnerInteractive game
@@ -113,25 +119,34 @@ checkWinnerInteractive game =
 
 askForMove :: Game -> IO Int
 askForMove game = do
-    putStrLn "The current game state is below."
-    putStrLn $ prettyPrint $ game
-    putStr "Please enter a move: "
-    move <- getLine
-    return (read move)
-    --if ( move) `notElem` (legalMoves game) then
-    --    askForMove game
-    --else
-    --    return move
+    let player = fst game
+    putStrLn "Please enter a move: "
+    input <- getLine
+    let externalMove = readMaybe input
+    case externalMove of 
+        Nothing -> do
+            putStrLn "Could not parse input. Choose a valid move 1-6 please!"
+            askForMove game
+        Just externalMove -> do
+            let internalMove = (externalMove)-1 -- Move conversion for player One's side
+            --return (internalMove)
+            if (internalMove) `notElem` (legalMoves game) then do
+                putStrLn "This move was not an option. Choose a valid move 1-6 please!"
+                askForMove game
+            else
+                return internalMove
 
 -- Get the next move to execute when it is the bot's turn
-getInteractiveMove :: [Flag] -> Game -> Bool -> IO Move
-getInteractiveMove flags game True
+getInteractiveMove :: [Flag] -> Game -> IO Move
+getInteractiveMove flags game@(Two, _)
     | getDepth flags /= Nothing = return 0 --TODO: Complete when cutoff based moves become possible
     | otherwise = case (bestMove game) of
             Nothing -> error "No moves were possible"
-            Just move -> return move
+            Just newMove -> do
+                putStrLn ("The bot made the move: " ++ (show newMove))
+                return newMove
 -- Get the next next move to execute when it is the human's turn
-getInteractiveMove flags game False = do askForMove game
+getInteractiveMove flags game@(One, _) = do askForMove game
 
 doInteractiveMove :: Game -> Move -> IO Game
 doInteractiveMove game move = do
@@ -140,6 +155,10 @@ doInteractiveMove game move = do
         Nothing -> error "An invalid move was made"
         Just modifiedGame -> return modifiedGame
 
+-- Prints without telling which player's turn it is.
+prettyPrintMini :: Game -> String
+prettyPrintMini game = unlines $ tail $ lines $ prettyPrint $ game 
+    
 
 
 -- Allows us to set a default game when one isn't provided.
@@ -160,4 +179,4 @@ getDepth (Depth str:_) = read str
 getDepth (_:flags) = getDepth flags
 
 printHelp :: [String] -> IO ()
-printHelp errors = putStrLn $ (unlines errors) ++ (usageInfo "Fortunes [options] [file]" options)
+printHelp errors = putStrLn $ (unlines errors) ++ (usageInfo "Mancala [options] [file]" options)
