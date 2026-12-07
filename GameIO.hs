@@ -74,17 +74,25 @@ loadGame filePath = do
     let game = readGame gameStr
     return game
 
--- To be adjusted after bestMove is completed
--- Implement the forced outcome later on
+
 putBestMove :: Game -> IO ()
 putBestMove game = do
     let player = fst game
+    let move = bestMove game
+    putStrLn ("Best move is player " ++ show player ++ " on " ++ (show move))
+
+putBestMoveVerbose :: Game -> IO ()
+putBestMoveVerbose game = do
+    let player = fst game
     let (outcome, bestMove) = bestMoveWithOutcome game
-    let (Won winner) = outcome
+    
     case bestMove of
         Nothing -> putStrLn "No best move found"
-        Just move ->      
-            putStrLn ("Best move is player " ++ show player ++ " on " ++ (show move) ++ " to force a win for player" ++ (show winner))
+        Just move ->
+            do   
+                case outcome of
+                    (Won winner) -> putStrLn ("Best move is player " ++ show player ++ " on " ++ (show move) ++ " to force a win for player" ++ (show winner))
+                    (Draw) -> putStrLn ("Best move is player " ++ show player ++ " on " ++ (show move) ++ " to force a draw")
 
 --
 main :: IO ()
