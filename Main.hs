@@ -87,37 +87,29 @@ doGoodMove flags inputs =
     
 interactiveGame :: [Flag] -> [String] -> IO ()
 interactiveGame flags inputs = do 
-    game <- getGame flags
-    let depth = getDepth flags
-    putStrLn "Game interacted with"
-    case depth of
-        Nothing -> do
-            selectedMove <- (askForMove game)
-            let yourMoveGame = makeMove game selectedMove
-            case yourMoveGame of 
-                Nothing -> putStrLn "Invalid move input"
-                Just yourMoveGame ->
-                    case checkWinner yourMoveGame of
-                        Nothing -> do
-                            -- Now the bot moves
-                            case bestMove yourMoveGame of
-                                Nothing -> putStrLn "No best move for bot"
-                                Just botMove -> do
-                                    putStrLn ("The bot chose to go on " ++ show botMove)
-                                    case makeMove yourMoveGame botMove of
-                                        Nothing -> putStrLn "Invalid bot move"
-                                        Just botMoveGame -> do
-                                            putStrLn ("The board is now" ++ prettyPrint botMoveGame)
-                                            case checkWinner botMoveGame of
-                                                Nothing -> interactiveGame flags inputs
-                                                Just winner -> putStrLn ("Player" ++ (show winner) ++ " won with final board state" ++ prettyPrint yourMoveGame)
-                                                    
-                            
-                        Just winner -> putStrLn ("Player" ++ (show winner) ++ " won with final board state" ++ prettyPrint yourMoveGame)
-            putStrLn " "
-        Just num -> do
-            selectedMove <- askForMove game
-            putStrLn " jfdskljfdskl "
+    initialGame <- getGame flags
+    let initialPlayer = fst initialGame
+    doInteractiveStep flags initialGame (initialPlayer == Two)
+
+doInteractiveStep :: [Flag] -> Game -> Bool -> IO ()
+doInteractiveStep flags game isBotMove
+    -- Print the winner if there is one. This also escapes the cycle of Samsara.
+    | currentOutcome /= "No Winner Yet!" = putStrLn currentOutcome
+    | otherwise = do
+        newMove <- getInteractiveMove flags game isBotMove
+        modifiedGame <- doInteractiveMove game newMove
+        putStrLn "Did one step!"
+        -- Recurse and continue the game if there is no winner. Make sure that we switch whether it is the bot's turn next.
+        doInteractiveStep flags modifiedGame (not isBotMove)
+    where currentOutcome = checkWinnerInteractive game
+    
+-- Check that the game has not already been won
+checkWinnerInteractive :: Game -> String
+checkWinnerInteractive game = 
+    case (checkWinner game) of
+        Nothing -> "No Winner Yet!"
+        Just (Won player) -> "Player " ++ (show player) ++ " has won!"
+        Just Draw -> "It's a tie!"
 
 askForMove :: Game -> IO Int
 askForMove game = do
@@ -130,6 +122,25 @@ askForMove game = do
     --    askForMove game
     --else
     --    return move
+
+-- Get the next move to execute when it is the bot's turn
+getInteractiveMove :: [Flag] -> Game -> Bool -> IO Move
+getInteractiveMove flags game True
+    | getDepth flags /= Nothing = return 0 --TODO: Complete when cutoff based moves become possible
+    | otherwise = case (bestMove game) of
+            Nothing -> error "No moves were possible"
+            Just move -> return move
+-- Get the next next move to execute when it is the human's turn
+getInteractiveMove flags game False = do askForMove game
+
+doInteractiveMove :: Game -> Move -> IO Game
+doInteractiveMove game move = do
+    let modifiedGame = makeMove game move
+    case modifiedGame of
+        Nothing -> error "An invalid move was made"
+        Just modifiedGame -> return modifiedGame
+
+
 
 -- Allows us to set a default game when one isn't provided.
 getGame :: [Flag] -> IO Game
