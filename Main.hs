@@ -31,7 +31,9 @@ options =
     , Option ['f'] ["file"] (ReqArg File "<fname>") "Gets the file for default behavior"
     , Option ['d'] ["depth"] (ReqArg Depth "<depth>") "Specify's non-default cutoff depth"
     ]
-    
+
+defaultDepth = 2
+
 main :: IO ()
 main = do
     args <- getArgs
@@ -82,10 +84,14 @@ doMove flags inputs = do
             else
                 putStrLn $ prettyPrint modifiedGame
 
-doGoodMove :: [Flag] -> [String] -> IO () -- TODO when cutoff depth is implemented
+doGoodMove :: [Flag] -> [String] -> IO () 
 doGoodMove flags inputs = do
     game <- getGame flags
-    putStrLn "A pretty good move"
+    let d = getDepth flags
+    -- Adjust default depth here
+    let (Just depth) = if d == Nothing then Just defaultDepth else d
+    putStrLn ("Finding a pretty good move with depth " ++ (show depth))
+    putGoodMove game depth
     
 interactiveGame :: [Flag] -> [String] -> IO ()
 interactiveGame flags inputs = do 
@@ -139,7 +145,15 @@ askForMove game = do
 -- Get the next move to execute when it is the bot's turn
 getInteractiveMove :: [Flag] -> Game -> IO Move
 getInteractiveMove flags game@(Two, _)
-    | getDepth flags /= Nothing = return 0 --TODO: Complete when cutoff based moves become possible
+    | getDepth flags /= Nothing = do
+        let d = getDepth flags
+        let (Just depth) = if d == Nothing then Just defaultDepth else d
+        let (_, outcome, aGoodMove) = goodMove game (depth)
+        case (aGoodMove) of 
+            Nothing -> error "A good move could not be found"
+            Just newMove -> do
+                putStrLn ("The bot made the move: " ++ (show newMove))
+                return newMove
     | otherwise = case (bestMove game) of
             Nothing -> error "No moves were possible"
             Just newMove -> do
@@ -175,7 +189,7 @@ getMove (_:flags) = getMove flags
 
 getDepth :: [Flag] -> Maybe Int
 getDepth [] = Nothing
-getDepth (Depth str:_) = read str
+getDepth (Depth str:_) = Just (read str)
 getDepth (_:flags) = getDepth flags
 
 printHelp :: [String] -> IO ()
