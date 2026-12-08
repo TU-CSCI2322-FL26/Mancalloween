@@ -74,9 +74,9 @@ loadGame filePath = do
     let game = readGame gameStr
     return game
 
--- Dummy function for goodMove to test compilation
-goodMove :: Game -> Int -> (Int, Maybe Winner, Maybe Move)
-goodMove game depth = (5, Just Draw, Just 5)
+-- Dummy/Placeholder function for goodMove to test compilation
+--goodMove :: Game -> Int -> (Int, Maybe Winner, Maybe Move)
+--goodMove game depth = (99, Just Draw, Just 99)
 
 putGoodMove :: Game -> Int -> IO()
 putGoodMove game depth =
@@ -95,7 +95,10 @@ putBestMove :: Game -> IO ()
 putBestMove game = do
     let player = fst game
     let move = bestMove game
-    putStrLn ("Best move is player " ++ show player ++ " on " ++ (show move))
+    case move of
+        Nothing -> putStrLn "No best move found"
+        Just move ->
+            putStrLn ("Best move is player " ++ show player ++ " on " ++ (show move))
 
 putBestMoveVerbose :: Game -> IO ()
 putBestMoveVerbose game = do
@@ -107,7 +110,7 @@ putBestMoveVerbose game = do
         Just move ->
             do   
                 case outcome of
-                    (Won winner) -> putStrLn ("Best move is player " ++ show player ++ " on " ++ (show move) ++ " to force a win for player" ++ (show winner))
+                    (Won winner) -> putStrLn ("Best move is player " ++ show player ++ " on " ++ (show move) ++ " to force a win for player " ++ (show winner))
                     (Draw) -> putStrLn ("Best move is player " ++ show player ++ " on " ++ (show move) ++ " to force a draw")
 
 --

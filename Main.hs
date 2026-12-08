@@ -23,13 +23,13 @@ data Flag = Winner | Help | Verbose | Interactive | InputMove String | File Stri
 
 options :: [OptDescr Flag]
 options = 
-    [ Option ['w'] ["winner"] (NoArg Winner) "Print out best move using exhaustive search with no cut off"
+    [ Option ['w'] ["winner"] (NoArg Winner) "Print the best move using exhaustive search with no cut off. (Overrides the depth flag)."
     , Option ['h'] ["help"] (NoArg Help) "Print usage information and exit."
-    , Option ['v'] ["verbose"] (NoArg Verbose) "Verbosity"
-    , Option ['i'] ["interactive"] (NoArg Interactive) "Start a game against the computer, may or may not use the file in progress"
-    , Option ['m'] ["move"] (ReqArg InputMove "<num>") "Moves and prints the resulting board"
-    , Option ['f'] ["file"] (ReqArg File "<fname>") "Gets the file for default behavior"
-    , Option ['d'] ["depth"] (ReqArg Depth "<depth>") "Specify's non-default cutoff depth"
+    , Option ['v'] ["verbose"] (NoArg Verbose) "Enable verbose mode"
+    , Option ['i'] ["interactive"] (NoArg Interactive) "Start a game against the computer, using an existing game file if provided."
+    , Option ['m'] ["move"] (ReqArg InputMove "<num>") "Move and print the resulting board, using an existing game file if provided."
+    , Option ['f'] ["file"] (ReqArg File "<fname>") "Get the file for default behavior"
+    , Option ['d'] ["depth"] (ReqArg Depth "<depth>") "Specify cutoff depth for use with the move or interactive flag."
     ]
 
 defaultDepth = 2
@@ -55,7 +55,7 @@ dispatch flags inputs errors
     | Winner `elem` flags = printBestMove flags inputs
     | any isMove flags = doMove flags inputs 
     | Interactive `elem` flags = interactiveGame flags inputs -- Starts an interactive game, uses a game file if provided
-    | otherwise = doGoodMove flags inputs -- Default behavior, outputs a "good" move using a reasonable cutoff depth
+    | otherwise = printGoodMove flags inputs -- Default behavior, outputs a "good" move using a reasonable cutoff depth
     where
         --hasMove = any isMove flags
         isMove (InputMove _) = True
@@ -84,8 +84,8 @@ doMove flags inputs = do
             else
                 putStrLn $ prettyPrint modifiedGame
 
-doGoodMove :: [Flag] -> [String] -> IO () 
-doGoodMove flags inputs = do
+printGoodMove :: [Flag] -> [String] -> IO () 
+printGoodMove flags inputs = do
     game <- getGame flags
     let d = getDepth flags
     -- Adjust default depth here
