@@ -4,6 +4,7 @@ import Solve
 import Data.List (intercalate)
 import Data.List.Split (splitOn)
 import Debug.Trace
+import Data.Char (toLower)
 
 -- Prints a game
 -- Example Usage:
@@ -79,17 +80,29 @@ loadGame filePath = do
 --goodMove game depth = (99, Just Draw, Just 99)
 
 putGoodMove :: Game -> Int -> IO()
-putGoodMove game depth =
+putGoodMove game@(player, _) depth =
     do 
-        let player = fst game
-        let (_, outcome, aGoodMove) = goodMove game depth
+        let opponent = otherPlayer player
+        let (rating, outcome, aGoodMove) = goodMove game depth
+        let printOutcome =
+                case aGoodMove of
+                    Just _ ->
+                        case outcome of
+                            Nothing -> ", which yields an optimal rating of " ++ show rating ++ ". The move doesn't lead to a definite winner or draw."
+                            Just (Won winner)
+                                | winner == player -> ", which forces a win!"
+                                | winner == opponent -> ", but you'll lose anyways."
+                            Just (Draw) -> ". This move forces a draw."
+                    Nothing ->
+                        case outcome of
+                            Nothing -> "did something unexpected. This game should have an outcome, but we can't find one."
+                            Just (Won winner)
+                                | winner == player -> "won!"
+                                | winner == opponent -> "lost. Sorry :("
+                            Just (Draw) -> "drew."
         case aGoodMove of
-            Nothing -> putStrLn "No good move found"
-            Just move ->
-                do   
-                    case outcome of
-                        (Just (Won winner)) -> putStrLn ("A good move is player " ++ show player ++ " on " ++ (show move) ++ " to force a win for player" ++ (show winner))
-                        (Just (Draw)) -> putStrLn ("A good move is player " ++ show player ++ " on " ++ (show move) ++ " to force a draw")
+            Nothing -> putStrLn ("No legal move found for the provided game, because you already " ++ printOutcome)
+            Just move -> putStrLn ("The best move for player " ++ (map toLower (show player)) ++ " after evaluating the next " ++ show depth ++ " moves is " ++ show move ++ printOutcome)
 
 putBestMove :: Game -> IO ()
 putBestMove game = do

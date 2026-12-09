@@ -17,7 +17,7 @@ whoWillWinWithCache cache g@(p, _)
     | otherwise =
         let (o, newCache) = case checkWinner g of
                 Just w -> (w, cache)
-                Nothing -> aux (Prelude.map (fromJust) (Prelude.map (makeMove g) (legalMoves g))) (Won $ otherPlayer p) cache
+                Nothing -> aux (Prelude.map (fromMaybe ((One, ([4,4,4,4,4,4,0], [0,4,4,4,4,4,0])))) (Prelude.map (makeMove g) (legalMoves g))) (Won $ otherPlayer p) cache
         in  (o, Set.insert g newCache)
         where
             aux [] bestO cache = (bestO, cache)
@@ -38,7 +38,7 @@ bestMoveWithOutcome g@(p,_) =
             in  (o, Just m)
         where aux [] bestO bestM = (bestO, bestM)
               aux (m:ms) bestO bestM =
-                let (o,_) = bestMoveWithOutcome (fromJust $ makeMove g m)
+                let (o,_) = bestMoveWithOutcome (fromMaybe ((One, ([4,4,4,4,4,4,0], [0,4,4,4,4,4,0]))) $ makeMove g m)
                 in  if o == Won p then (o, m)
                     else if o == Draw then aux ms o m
                     else if bestM /= -1 then aux ms bestO bestM
@@ -59,7 +59,7 @@ goodMoveEndedEval Draw = (0, Just Draw, Nothing)
 goodMoveEndedEval (Won Two) = (-96, Just $ Won Two, Nothing)
 
 goodMove :: Game -> Int -> (Rating, Maybe Winner, Maybe Move)
-goodMove g@(_,(p1,p2)) 0 = 
+goodMove g@(_,(p1,p2)) (-1) = 
     case checkWinner g of 
         Just w -> goodMoveEndedEval w
         Nothing -> (((sum p1) + (last p1) - (sum p2) - (head p2)), Nothing, Nothing)
@@ -72,7 +72,7 @@ goodMove g@(p, _) d =
         where aux :: [Move] -> Rating -> Maybe Winner -> Move -> (Rating, Maybe Winner, Move)
               aux [] bestR bestW bestM = (bestR, bestW, bestM)
               aux (m:ms) bestR bestW bestM = 
-                let (r, w, _) = goodMove (fromJust (makeMove g m)) (d-1)
+                let (r, w, _) = goodMove (fromMaybe ((One, ([4,4,4,4,4,4,0], [0,4,4,4,4,4,0]))) (makeMove g m)) (d-1)
                 in  case w of 
                     Just (Won p) -> (r, w, m)
                     _ ->  if p == One 

@@ -90,7 +90,7 @@ printGoodMove flags inputs = do
     let d = getDepth flags
     -- Adjust default depth here
     let (Just depth) = if d == Nothing then Just defaultDepth else d
-    putStrLn ("Finding a pretty good move with depth " ++ (show depth))
+    putStrLn ("Finding the best available move for depth: " ++ (show depth))
     putGoodMove game depth
     
 interactiveGame :: [Flag] -> [String] -> IO ()
@@ -190,8 +190,8 @@ getMove (_:flags) = getMove flags
 getDepth :: [Flag] -> Maybe Int
 getDepth [] = Nothing
 getDepth (Depth str:_) 
-    | (read str) > 0 = Just (read str)
-    | otherwise = error "Cannot evaluate with a depth less than 1."
+    | (read str) >= 0 = Just (read str)
+    | otherwise = error "Cannot evaluate with a depth less than 0."
 getDepth (_:flags) = getDepth flags
 
 printHelp :: [String] -> IO ()
