@@ -13,9 +13,35 @@ type Move = Int -- index of Man moved on
 
 type Position = (Player, Int)
 
+-- Check board shape and tile values before using the game engine.
+validate :: Game -> Either String ()
+validate (_, (p1, p2))
+    | length p1 /= 7 || length p2 /= 7 =
+        Left "Each player must have exactly 7 tiles (6 pits and 1 store)."
+    | any (< 0) (p1 ++ p2) = Left "Marble counts cannot be negative."
+    | sum (map toInteger (p1 ++ p2)) > toInteger (maxBound :: Int) =
+        Left "Too many marbles for Int arithmetic."
+    | otherwise = Right ()
+
+validGame :: Game -> Bool
+validGame game = case validate game of
+    Left _ -> False
+    Right () -> True
+
 checkWinner :: Game -> Maybe Winner
-checkWinner (One, (p1,p2)) = if(any (/= 0) (take 6 p1)) then Nothing else Just $ evalScoresForWinner (One, (p1,p2))
-checkWinner (Two, (p1,p2)) = if(any (/= 0) (drop 1 p2)) then Nothing else Just $ evalScoresForWinner (Two, (p1,p2))
+checkWinner game@(One, (p1, _))
+    | not (validGame game) = Nothing
+    | any (/= 0) (take 6 p1) = Nothing
+    | otherwise = Just (evalScoresForWinner game)
+checkWinner game@(Two, (_, p2))
+    | not (validGame game) = Nothing
+    | any (/= 0) (drop 1 p2) = Nothing
+    | otherwise = Just (evalScoresForWinner game)
+
+checkWinnerTester :: Game -> Either String (Maybe Winner)
+checkWinnerTester game = do
+    validate game
+    Right (checkWinner game)
 
 evalScoresForWinner :: Game -> Winner
 evalScoresForWinner (_, (p1, p2)) = 
@@ -24,24 +50,44 @@ evalScoresForWinner (_, (p1, p2)) =
     in  if(score1 == score2) then Draw
         else if(score1>score2) then Won One else Won Two
 
+evalScoresForWinnerTester :: Game -> Either String Winner
+evalScoresForWinnerTester game = do
+    validate game
+    Right (evalScoresForWinner game)
+
+indexSafe :: [a] -> Int -> Maybe a
+indexSafe _ i | i < 0 = Nothing
+indexSafe xs i = case drop i xs of
+    x:_ -> Just x
+    [] -> Nothing
+
 -- Update tile at index
-updateTile :: [Tile] -> Int -> Int -> [Tile]
-updateTile [] _ _ = []
-updateTile (x:xs) 0 value = value : xs
-updateTile (x:xs) index value =
-    x : updateTile xs (index - 1) value
+updateTile :: [Tile] -> Int -> Tile -> Maybe [Tile]
+updateTile _ i value | i < 0 || value < 0 = Nothing
+updateTile [] _ _ = Nothing
+updateTile (_:xs) 0 value = Just (value : xs)
+updateTile (x:xs) i value = do
+    rest <- updateTile xs (i - 1) value
+    Just (x : rest)
 
 -- Get num marbles at position
-getTile :: Position -> Board -> Int
-getTile (One, i) (p1, p2) = p1 !! i
-getTile (Two, i) (p1, p2) = p2 !! i
+getTile :: Position -> Board -> Maybe Tile
+getTile (One, i) (p1, _) = indexSafe p1 i
+getTile (Two, i) (_, p2) = indexSafe p2 i
+
+-- Safe lookup for untrusted indices.
+getTileSafe :: Position -> Board -> Maybe Tile
+getTileSafe (One, i) (p1, _) = indexSafe p1 i
+getTileSafe (Two, i) (_, p2) = indexSafe p2 i
 
 -- Change num marbles at position
-setTile :: Position -> Int -> Board -> Board
-setTile (One, i) value (p1, p2) =
-    (updateTile p1 i value, p2)
-setTile (Two, i) value (p1, p2) =
-    (p1, updateTile p2 i value)
+setTile :: Position -> Tile -> Board -> Maybe Board
+setTile (One, i) value (p1, p2) = do
+    updated <- updateTile p1 i value
+    Just (updated, p2)
+setTile (Two, i) value (p1, p2) = do
+    updated <- updateTile p2 i value
+    Just (p1, updated)
 
 otherPlayer :: Player -> Player
 otherPlayer One = Two
@@ -53,77 +99,110 @@ storeIndex One = 6
 storeIndex Two = 0
 
 -- Find the next position on board
-nextPosition :: Position -> Position
-nextPosition (One, 6) = (Two, 6)
-nextPosition (One, i) = (One, i + 1)
-nextPosition (Two, 0) = (One, 0)
-nextPosition (Two, i) = (Two, i - 1)
+nextPosition :: Position -> Maybe Position
+nextPosition (One, 6) = Just (Two, 6)
+nextPosition (One, i) | i >= 0 && i < 6 = Just (One, i + 1)
+nextPosition (Two, 0) = Just (One, 0)
+nextPosition (Two, i) | i > 0 && i <= 6 = Just (Two, i - 1)
+nextPosition _ = Nothing
 
 -- Skip the opponent Cala and keep going
-advance :: Player -> Position -> Position
-advance One (Two, 1) = (One, 0)
-advance Two (One, 5) = (Two, 6)
+advance :: Player -> Position -> Maybe Position
+advance One (Two, 1) = Just (One, 0)
+advance Two (One, 5) = Just (Two, 6)
 advance _ pos = nextPosition pos
 
-incAt :: [Tile] -> Int -> [Tile]
-incAt [] _ = []
-incAt (x:xs) 0 = (x + 1) : xs
-incAt (x:xs) index = x : incAt xs (index - 1)
+incAt :: [Tile] -> Int -> Maybe [Tile]
+incAt _ i | i < 0 = Nothing
+incAt [] _ = Nothing
+incAt (x:xs) 0
+    | x < 0 || x == maxBound = Nothing
+    | otherwise = Just ((x + 1) : xs)
+incAt (x:xs) i = do
+    rest <- incAt xs (i - 1)
+    Just (x : rest)
 
-incTile :: Position -> Board -> Board
-incTile (One, i) (p1, p2) = (incAt p1 i, p2)
-incTile (Two, i) (p1, p2) = (p1, incAt p2 i)
+incTile :: Position -> Board -> Maybe Board
+incTile (One, i) (p1, p2) = do
+    updated <- incAt p1 i
+    Just (updated, p2)
+incTile (Two, i) (p1, p2) = do
+    updated <- incAt p2 i
+    Just (p1, updated)
 
-addMarble :: Position -> Board -> Board
+addMarble :: Position -> Board -> Maybe Board
 addMarble = incTile
 
-sow :: Player -> Position -> Int -> Board -> (Board, Position)
-sow _ pos 0 board = (board, pos)
-sow player pos marbles board =
-    let next = advance player pos
-        newBoard = incTile next board
-    in sow player next (marbles - 1) newBoard
+sow :: Player -> Position -> Int -> Board -> Maybe (Board, Position)
+sow player pos marbles board
+    | not (validGame (player, board)) || marbles < 0 = Nothing
+    | sum (map toInteger (fst board ++ snd board)) + toInteger marbles
+        > toInteger (maxBound :: Int) = Nothing
+    | otherwise = do
+        _ <- getTile pos board
+        go pos marbles board
+    where
+        go position 0 current = Just (current, position)
+        go position remaining current = do
+            next <- advance player position
+            updated <- incTile next current
+            go next (remaining - 1) updated
 
 -- special move
-capture :: Player -> Position -> Board -> Board 
-capture player pos@(side, i) board 
-     | (side /= player)
-     || (i == storeIndex player)
-     || (getTile pos board /= 1)
-     || (getTile opposite board == 0) = board 
-     | otherwise = 
-        let amount = 1 + getTile opposite board
-            cleared = setTile pos 0
-                      (setTile opposite 0 board)
-            store = (player, storeIndex player)
-        in setTile store
-             (getTile store cleared + amount) cleared
-    where
-        opposite = case player of
-            One -> (Two, i + 1)
-            Two -> (One, i - 1)
+capture :: Player -> Position -> Board -> Maybe Board
+capture player pos@(side, i) board
+    | not (validGame (player, board)) = Nothing
+    | otherwise = do
+        count <- getTile pos board
+        if side /= player || i == storeIndex player || count /= 1
+           then Just board
+           else do
+               let opposite = case player of
+                       One -> (Two, i + 1)
+                       Two -> (One, i - 1)
+               oppositeCount <- getTile opposite board
+               if oppositeCount == 0
+                  then Just board
+                  else do
+                      cleared1 <- setTile opposite 0 board
+                      cleared2 <- setTile pos 0 cleared1
+                      let store = (player, storeIndex player)
+                      currentStore <- getTile store cleared2
+                      setTile store (currentStore + count + oppositeCount) cleared2
 
 -- do a move wit all the things
 makeMove :: Game -> Move -> Maybe Game
-makeMove (player, board) move
-    | not $ move `elem` (legalMoves (player, board)) = Nothing
-    | otherwise =
-        let start = (player, move)
-            -- pick up marbles
-            marbles = getTile start board
-            -- Eempty pit
-            emptyBoard = setTile start 0 board
-            -- move marbles
-            (newBoard, lastPos) =
-                sow player start marbles emptyBoard
-            -- capture
-            finalBoard = capture player lastPos newBoard
-            -- next moveman
-            nextPlayer =
-                if lastPos == (player, storeIndex player)
-                then player
-                else otherPlayer player
-        in Just (nextPlayer, finalBoard)
+makeMove game move = case makeMoveTester game move of
+    Right nextGame -> Just nextGame
+    Left _ -> Nothing
+
+-- Gives a descriptive error rather than Nothing.
+makeMoveTester :: Game -> Move -> Either String Game
+makeMoveTester game@(player, board) move = do
+    validate game
+    case checkWinner game of
+        Just _ -> Left "The game is already over."
+        Nothing ->
+            if move `notElem` legalMoves game
+            then Left ("Illegal move: " ++ show move)
+            else do
+                let start = (player, move)
+                marbles <- require "Could not read starting pit." (getTile start board)
+                emptyBoard <- require "Could not empty starting pit." (setTile start 0 board)
+                (newBoard, lastPos) <- require "Could not sow marbles." (sow player start marbles emptyBoard)
+                finalBoard <- require "Could not capture marbles." (capture player lastPos newBoard)
+                let nextPlayer =
+                        if lastPos == (player, storeIndex player)
+                        then player
+                        else otherPlayer player
+                Right (nextPlayer, finalBoard)
+    where
+        require msg = maybe (Left msg) Right
+
+legalMovesTester :: Game -> Either String [Move]
+legalMovesTester game = do
+    validate game
+    Right (legalMoves game)
 
 -- Returns the list containing the indices of legal moves.
 -- Does not check whether a board configuration is valid.
@@ -133,9 +212,15 @@ makeMove (player, board) move
 -- legalMoves (One, ([-5000, 003 ,0, 52000, 2, 8, 7432], [34322, 0, -01, 300, 8, 123, 3])) = [1, 3, 4, 5]
 -- legalMoves (Two, ([-5000, 003 ,0, 52000, 2, 8, 7432], [34322, 0, -01, 300, 8, 123, 3])) = [3, 4, 5, 6]
 legalMoves :: Game -> [Move]
-legalMoves (One, (p1Tiles, _)) = indicesOfValid 0 (init p1Tiles)
-legalMoves (Two, (_, p2Tiles)) = map (\i -> i+1) (indicesOfValid 0 (drop 1 p2Tiles)) -- The map fixes the offset cause by dropping the first element
+legalMoves game@(One, (p1, _))
+    | not (validGame game) || checkWinner game /= Nothing = []
+    | otherwise = indicesOfValid 0 (take 6 p1)
+legalMoves game@(Two, (_, p2))
+    | not (validGame game) || checkWinner game /= Nothing = []
+    | otherwise = map (+ 1) (indicesOfValid 0 (drop 1 p2))
 
 indicesOfValid :: Int -> [Int] -> [Int]
-indicesOfValid index [] = []
-indicesOfValid index (x:xs) = if x > 0 then index:(indicesOfValid (index+1) xs) else (indicesOfValid (index+1) xs)
+indicesOfValid _ [] = []
+indicesOfValid index (x:xs)
+    | x > 0 = index : indicesOfValid (index + 1) xs
+    | otherwise = indicesOfValid (index + 1) xs

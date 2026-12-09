@@ -1,56 +1,75 @@
 module Solve where
 
 import Mancala
-import Data.Maybe
-import Debug.Trace
 import qualified Data.Map.Strict as Map
 
-whoWillWin :: Game -> Winner
-whoWillWin g = fst $ whoWillWinWithCache Map.empty g
+whoWillWin :: Game -> Either String Winner
+whoWillWin g = do
+    (outcome, _) <- whoWillWinWithCache Map.empty g
+    Right outcome
 
-whoWillWinWithCache :: Map.Map Game Winner -> Game -> (Winner, Map.Map Game Winner)
-whoWillWinWithCache cache g@(p, _) =
+whoWillWinWithCache :: Map.Map Game Winner -> Game -> Either String (Winner, Map.Map Game Winner)
+whoWillWinWithCache cache g@(player, _) = do
+    validate g
     case Map.lookup g cache of
-        Just o -> (o, cache)
-        Nothing -> -- trace ("whoWillWin evaluating: " ++ show g) $
-            let (o, newCache) = case checkWinner g of
-                    Just w -> (w, cache)
-                    Nothing -> aux (map (fromJust) (map (makeMove g) (legalMoves g))) (Won $ otherPlayer p) cache
-            in  (o, Map.insert g o newCache)
-            where
-                aux [] bestO cache = (bestO, cache)
-                aux (g:gs) bestO cache =
-                    let (o, newCache) = whoWillWinWithCache cache g
-                    in  if o == Won p then (Won p, newCache)
-                        else aux gs (if o == Draw then Draw else bestO) newCache
-
-bestMove :: Game -> Maybe Move
-bestMove g = snd $ bestMoveWithOutcome g
-
-bestMoveWithOutcome :: Game -> (Winner, Maybe Move)
-bestMoveWithOutcome g = fst $ bestMoveWithOutcomeWithCache Map.empty g
-
-bestMoveWithOutcomeWithCache :: Map.Map Game (Winner, Maybe Move) -> Game -> ((Winner, Maybe Move), Map.Map Game (Winner, Maybe Move))
-bestMoveWithOutcomeWithCache cache g@(p, _) =
-    case Map.lookup g cache of
-        Just o -> (o, cache)
-        Nothing ->
-            let (o, newCache) = case checkWinner g of
-                    Just w -> ((w, Nothing), cache)
-                    Nothing ->
-                        let (bestO, bestM, updatedCache) =
-                                aux (legalMoves g) (Won $ otherPlayer p) (-1) cache
-                        in ((bestO, Just bestM), updatedCache)
-            in (o, Map.insert g o newCache)
+        Just o -> Right (o, cache)
+        Nothing -> do
+            (o, newCache) <- case checkWinner g of
+                Just w -> Right (w, cache)
+                Nothing -> search (legalMoves g) (Won (otherPlayer player)) cache
+            Right (o, Map.insert g o newCache)
     where
-        aux [] bestO bestM cache = (bestO, bestM, cache)
-        aux (m:ms) bestO bestM cache =
-            let ((o, _), newCache) =
-                    bestMoveWithOutcomeWithCache cache (fromJust $ makeMove g m)
-            in if o == Won p then (o, m, newCache)
-                else if o == Draw then aux ms o m newCache
-                else if bestM /= -1 then aux ms bestO bestM newCache
-                else aux ms o m newCache
+        search [] best currentCache = Right (best, currentCache)
+        search (move:moves) best currentCache = do
+            next <- makeMoveTester g move
+            (o, updatedCache) <- whoWillWinWithCache currentCache next
+            if o == Won player
+                then Right (o, updatedCache)
+                else search moves (if o == Draw then Draw else best) updatedCache
 
-rateGame :: Game -> Int
-rateGame (_,(p1,p2)) = (sum p1) + (head $ drop 6 p1) - (sum p2) - (head p2)
+bestMove :: Game -> Either String (Maybe Move)
+bestMove g = do
+    (_, move) <- bestMoveWithOutcome g
+    Right move
+
+bestMoveWithOutcome :: Game -> Either String (Winner, Maybe Move)
+bestMoveWithOutcome g = do
+    (answer, _) <- bestMoveWithOutcomeWithCache Map.empty g
+    Right answer
+
+bestMoveWithOutcomeWithCache :: Map.Map Game (Winner, Maybe Move) -> Game -> Either String ((Winner, Maybe Move), Map.Map Game (Winner, Maybe Move))
+bestMoveWithOutcomeWithCache cache g@(player, _) = do
+    validate g
+    case Map.lookup g cache of
+        Just o -> Right (o, cache)
+        Nothing -> do
+            (answer, updatedCache) <- case checkWinner g of
+                Just w -> Right ((w, Nothing), cache)
+                Nothing -> search (legalMoves g) Nothing cache
+            Right (answer, Map.insert g answer updatedCache)
+    where
+        search [] Nothing _ = Left "Nonterminal game has no legal moves."
+        search [] (Just (o, move)) currentCache =
+            Right ((o, Just move), currentCache)
+        search (move:moves) best currentCache = do
+            next <- makeMoveTester g move
+            ((o, _), updatedCache) <- bestMoveWithOutcomeWithCache currentCache next
+            if o == Won player
+               then Right ((o, Just move), updatedCache)
+               else case best of
+                    Nothing -> search moves (Just (o, move)) updatedCache
+                    Just (bestOutcome, _)
+                        | o == Draw && bestOutcome /= Draw ->
+                            search moves (Just (o, move)) updatedCache
+                        | otherwise -> search moves best updatedCache
+
+rateGame :: Game -> Either String Int
+rateGame g@(_, board@(p1, p2)) = do
+    validate g
+    store1 <- maybe (Left "Missing Player One store.") Right (getTile (One, 6) board)
+    store2 <- maybe (Left "Missing Player Two store.") Right (getTile (Two, 0) board)
+    let result = sum (map toInteger p1) + toInteger store1 - sum (map toInteger p2) - toInteger store2
+    if result > toInteger (maxBound :: Int) ||
+       result < toInteger (minBound :: Int)
+       then Left "Rating exceeds Int range."
+       else Right (fromInteger result)
