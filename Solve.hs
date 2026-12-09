@@ -73,3 +73,42 @@ rateGame g@(_, board@(p1, p2)) = do
        result < toInteger (minBound :: Int)
        then Left "Rating exceeds Int range."
        else Right (fromInteger result)
+
+type Rating = Int
+
+goodMoveEndedEval :: Winner -> (Rating, Maybe Winner, Maybe Move)
+goodMoveEndedEval (Won One) = (96, Just (Won One), Nothing)
+goodMoveEndedEval Draw = (0, Just Draw, Nothing)
+goodMoveEndedEval (Won Two) = (-96, Just (Won Two), Nothing)
+
+goodMove :: Game -> Int -> Either String (Rating, Maybe Winner, Maybe Move)
+goodMove g@(player, _) depth = do
+    validate g
+    if depth < 0
+    then Left "Search depth cannot be negative."
+    else case checkWinner g of
+        Just w -> Right (goodMoveEndedEval w)
+        Nothing ->
+            if depth == 0
+            then do
+                r <- rateGame g
+                Right (r, Nothing, Nothing)
+            else search (legalMoves g) Nothing
+    where
+        search [] Nothing = Left "No legal moves available."
+        search [] (Just best) = Right best
+
+        search (m:ms) best = do
+            next <- makeMoveTester g m
+            (r, w, _) <- goodMove next (depth - 1)
+
+            let candidate = (r, w, Just m)
+                chosen = case best of
+                    Nothing -> candidate
+                    Just old@(bestR, _, _) ->
+                        if (player == One && r > bestR) ||
+                           (player == Two && r < bestR)
+                        then candidate
+                        else old
+
+            search ms (Just chosen)

@@ -53,8 +53,8 @@ prettyPrintRows _ _ = Left "Inputs are of unequal length!"
 
 -- Game file format example:
 --One                   <- Player to move
---2,1,3,4,5,6           <- PLayer1 Rows [Man, ... , Cala]
---6,4,7,2,1,0           <- Player2 Rows [Cala, ..., Man]
+--2,1,3,4,5,1,6           <- PLayer1 Rows [Man, ... , Cala]
+--6,4,7,2,1,1,0           <- Player2 Rows [Cala, ..., Man]
 
 readGame :: String -> Either String Game
 readGame gameStr =
@@ -86,9 +86,9 @@ showGame :: Game -> Either String String
 showGame game@(player, (p1Rows, p2Rows)) = do
     validate game
     Right (show player ++ "\n" ++ l1 ++ "\n" ++ l2)
-    where
-        l1 = drop 1 $ init $ show p1Rows
-        l2 = drop 1 $ init $ show p2Rows
+  where
+    l1 = drop 1 $ init $ show p1Rows
+    l2 = drop 1 $ init $ show p2Rows
 
 writeGame :: Game -> FilePath -> IO (Either String ())
 writeGame game filePath = do
@@ -110,11 +110,31 @@ loadGame filePath = do
         Left e -> return (Left (displayException e))
         Right gameStr -> return (readGame gameStr)
 
--- To be adjusted after bestMove is completed
--- Implement the forced outcome later on
+-- Dummy/Placeholder function for goodMove to test compilation
+--goodMove :: Game -> Int -> (Int, Maybe Winner, Maybe Move)
+--goodMove game depth = (99, Just Draw, Just 99)
+
+putGoodMove :: Game -> Int -> IO ()
+putGoodMove game depth = do
+    let player = fst game
+    case goodMove game depth of
+        Left msg -> putStrLn ("Invalid game: " ++ msg)
+        Right (_, outcome, aGoodMove) ->
+            case aGoodMove of
+                Nothing -> putStrLn "No good move found"
+                Just move ->
+                    case outcome of
+                        Just (Won winner) ->
+                            putStrLn ("A good move is player " ++ show player ++ " on " ++ show move ++ " to force a win for player " ++ show winner)
+                        Just Draw ->
+                            putStrLn ("A good move is player " ++ show player ++ " on " ++ show move ++ " to force a draw")
+                        Nothing ->
+                            putStrLn ("A good move is player " ++ show player ++ " on " ++ show move)
+                            
 putBestMove :: Game -> IO ()
 putBestMove game = do
     let player = fst game
+    
     case bestMoveWithOutcome game of
         Left msg -> putStrLn ("Invalid game: " ++ msg)
         Right (outcome, Nothing) ->
@@ -122,6 +142,24 @@ putBestMove game = do
         Right (outcome, Just move) -> do
             let bestMoveStr = show move
             putStrLn ("Best move is player " ++ show player ++ " on " ++ bestMoveStr ++ " to force " ++ show outcome)
+
+putBestMoveVerbose :: Game -> IO ()
+putBestMoveVerbose game = do
+    let player = fst game
+    case bestMoveWithOutcome game of
+        Left msg -> putStrLn ("Invalid game: " ++ msg)
+        Right (outcome, Nothing) ->
+            putStrLn ("Game finished: " ++ show outcome)
+        Right (outcome, Just move) ->
+            case outcome of
+                Won winner ->
+                    putStrLn ("Best move is player " ++ show player ++
+                              " on " ++ show move ++
+                              " to force a win for player " ++ show winner)
+                Draw ->
+                    putStrLn ("Best move is player " ++ show player ++
+                              " on " ++ show move ++
+                              " to force a draw")
 
 --
 main :: IO ()

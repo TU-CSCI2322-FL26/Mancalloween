@@ -29,14 +29,17 @@ validGame game = case validate game of
     Right () -> True
 
 checkWinner :: Game -> Maybe Winner
-checkWinner game@(One, (p1, _))
+checkWinner game
     | not (validGame game) = Nothing
-    | any (/= 0) (take 6 p1) = Nothing
-    | otherwise = Just (evalScoresForWinner game)
-checkWinner game@(Two, (_, p2))
-    | not (validGame game) = Nothing
-    | any (/= 0) (drop 1 p2) = Nothing
-    | otherwise = Just (evalScoresForWinner game)
+    | gameIsOver game = Just (evalScoresForWinner game)
+    | otherwise = Nothing
+
+-- Returns True if game is over
+gameIsOver :: Game -> Bool
+gameIsOver game@(One, (p, _)) =
+    validGame game && all (== 0) (take 6 p)
+gameIsOver game@(Two, (_, p)) =
+    validGame game && all (== 0) (drop 1 p)
 
 checkWinnerTester :: Game -> Either String (Maybe Winner)
 checkWinnerTester game = do
