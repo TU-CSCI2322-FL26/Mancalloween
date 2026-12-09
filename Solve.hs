@@ -75,7 +75,6 @@ rateGame g@(_, board@(p1, p2)) = do
        else Right (fromInteger result)
 
 type Rating = Int
-
 goodMoveEndedEval :: Winner -> (Rating, Maybe Winner, Maybe Move)
 goodMoveEndedEval (Won One) = (96, Just (Won One), Nothing)
 goodMoveEndedEval Draw = (0, Just Draw, Nothing)
