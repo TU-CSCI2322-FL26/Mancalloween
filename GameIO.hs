@@ -52,8 +52,8 @@ prettyPrintRows _ _ = Left "Inputs are of unequal length!"
 
 -- Game file format example:
 --One                   <- Player to move
---2,1,3,4,5,6           <- PLayer1 Rows [Man, ... , Cala]
---6,4,7,2,1,0           <- Player2 Rows [Cala, ..., Man]
+--2,1,3,4,5,1,6           <- PLayer1 Rows [Man, ... , Cala]
+--6,4,7,2,1,1,0           <- Player2 Rows [Cala, ..., Man]
 
 readGame :: String -> Either String Game
 readGame gameStr =
@@ -86,6 +86,7 @@ showGame game@(player, (p1Rows, p2Rows)) = do
     validate game
     Right (show player ++ "\n" ++ l1 ++ "\n" ++ l2)
     where
+        --Drops and inits used to remove "[" and "]".
         l1 = drop 1 $ init $ show p1Rows
         l2 = drop 1 $ init $ show p2Rows
 
