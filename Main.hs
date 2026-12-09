@@ -189,7 +189,9 @@ getMove (_:flags) = getMove flags
 
 getDepth :: [Flag] -> Maybe Int
 getDepth [] = Nothing
-getDepth (Depth str:_) = Just (read str)
+getDepth (Depth str:_) 
+    | (read str) > 0 = Just (read str)
+    | otherwise = error "Cannot evaluate with a depth less than 1."
 getDepth (_:flags) = getDepth flags
 
 printHelp :: [String] -> IO ()
