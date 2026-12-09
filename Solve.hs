@@ -3,54 +3,78 @@ module Solve where
 import Mancala
 import Data.Maybe
 import Debug.Trace
-import qualified Data.Map.Strict as Map
+import Data.HashSet as Set
+import Data.Map as Map
+
+type Rating = Int
 
 whoWillWin :: Game -> Winner
-whoWillWin g = fst $ whoWillWinWithCache Map.empty g
+whoWillWin g = fst $ whoWillWinWithCache Set.empty g
 
-whoWillWinWithCache :: Map.Map Game Winner -> Game -> (Winner, Map.Map Game Winner)
-whoWillWinWithCache cache g@(p, _) =
-    case Map.lookup g cache of
-        Just o -> (o, cache)
-        Nothing -> -- trace ("whoWillWin evaluating: " ++ show g) $
-            let (o, newCache) = case checkWinner g of
-                    Just w -> (w, cache)
-                    Nothing -> aux (map (fromJust) (map (makeMove g) (legalMoves g))) (Won $ otherPlayer p) cache
-            in  (o, Map.insert g o newCache)
-            where
-                aux [] bestO cache = (bestO, cache)
-                aux (g:gs) bestO cache =
-                    let (o, newCache) = whoWillWinWithCache cache g
-                    in  if o == Won p then (Won p, newCache)
-                        else aux gs (if o == Draw then Draw else bestO) newCache
+whoWillWinWithCache :: Set.HashSet Game -> Game -> (Winner, Set.HashSet Game)
+whoWillWinWithCache cache g@(p, _)
+    | Set.member g cache = (Won $ otherPlayer p, cache) -- use worst possible outcome to lose in comparison
+    | otherwise =
+        let (o, newCache) = case checkWinner g of
+                Just w -> (w, cache)
+                Nothing -> aux (Prelude.map (fromJust) (Prelude.map (makeMove g) (legalMoves g))) (Won $ otherPlayer p) cache
+        in  (o, Set.insert g newCache)
+        where
+            aux [] bestO cache = (bestO, cache)
+            aux (g:gs) bestO cache =
+                let (o, newCache) = whoWillWinWithCache cache g
+                in  if o == Won p then (Won p, newCache)
+                    else aux gs (if o == Draw then Draw else bestO) newCache
 
 bestMove :: Game -> Maybe Move
 bestMove g = snd $ bestMoveWithOutcome g
 
 bestMoveWithOutcome :: Game -> (Winner, Maybe Move)
-bestMoveWithOutcome g = fst $ bestMoveWithOutcomeWithCache Map.empty g
+bestMoveWithOutcome g@(p,_) = 
+    case (checkWinner g) of
+        Just w -> (w, Nothing)
+        Nothing -> 
+            let (o,m) = aux (legalMoves g) (Won $ otherPlayer p) (-1)
+            in  (o, Just m)
+        where aux [] bestO bestM = (bestO, bestM)
+              aux (m:ms) bestO bestM =
+                let (o,_) = bestMoveWithOutcome (fromJust $ makeMove g m)
+                in  if o == Won p then (o, m)
+                    else if o == Draw then aux ms o m
+                    else if bestM /= -1 then aux ms bestO bestM
+                    else aux ms o m
 
-bestMoveWithOutcomeWithCache :: Map.Map Game (Winner, Maybe Move) -> Game -> ((Winner, Maybe Move), Map.Map Game (Winner, Maybe Move))
-bestMoveWithOutcomeWithCache cache g@(p, _) =
-    case Map.lookup g cache of
-        Just o -> (o, cache)
-        Nothing ->
-            let (o, newCache) = case checkWinner g of
-                    Just w -> ((w, Nothing), cache)
-                    Nothing ->
-                        let (bestO, bestM, updatedCache) =
-                                aux (legalMoves g) (Won $ otherPlayer p) (-1) cache
-                        in ((bestO, Just bestM), updatedCache)
-            in (o, Map.insert g o newCache)
-    where
-        aux [] bestO bestM cache = (bestO, bestM, cache)
-        aux (m:ms) bestO bestM cache =
-            let ((o, _), newCache) =
-                    bestMoveWithOutcomeWithCache cache (fromJust $ makeMove g m)
-            in if o == Won p then (o, m, newCache)
-                else if o == Draw then aux ms o m newCache
-                else if bestM /= -1 then aux ms bestO bestM newCache
-                else aux ms o m newCache
+-- Sprint 3: Ratings
+rateGame :: Game -> Rating
+rateGame g@(_,(p1,p2)) = 
+    let o = checkWinner g
+    in  case o of Nothing -> (sum p1) + (last p1) - (sum p2) - (head p2) 
+                  Just (Won One) -> 96
+                  Just Draw      -> 0
+                  Just (Won Two) -> -96
 
-rateGame :: Game -> Int
-rateGame (_,(p1,p2)) = (sum p1) + (head $ drop 6 p1) - (sum p2) - (head p2)
+goodMoveEndedEval :: Winner -> (Rating, Maybe Winner, Maybe Move) 
+goodMoveEndedEval (Won One) = (96, Just $ Won One, Nothing)
+goodMoveEndedEval Draw = (0, Just Draw, Nothing)
+goodMoveEndedEval (Won Two) = (-96, Just $ Won Two, Nothing)
+
+goodMove :: Game -> Int -> (Rating, Maybe Winner, Maybe Move)
+goodMove g@(_,(p1,p2)) 0 = 
+    case checkWinner g of 
+        Just w -> goodMoveEndedEval w
+        Nothing -> (((sum p1) + (last p1) - (sum p2) - (head p2)), Nothing, Nothing)
+goodMove g@(p, _) d =
+    case checkWinner g of 
+        Just w -> goodMoveEndedEval w
+        Nothing -> 
+            let (r,w,m) = aux (legalMoves g) (-100) (Just $ Won $ otherPlayer p) (-1)
+            in  (r,w,Just m)
+        where aux :: [Move] -> Rating -> Maybe Winner -> Move -> (Rating, Maybe Winner, Move)
+              aux [] bestR bestW bestM = (bestR, bestW, bestM)
+              aux (m:ms) bestR bestW bestM = 
+                let (r, w, _) = goodMove (fromJust (makeMove g m)) (d-1)
+                in  case w of 
+                    Just (Won p) -> (r, w, m)
+                    _ ->  if p == One 
+                            then (if r > bestR then aux ms r w m else aux ms bestR bestW bestM)
+                            else (if r > bestR then aux ms r w m else aux ms bestR bestW bestM)
