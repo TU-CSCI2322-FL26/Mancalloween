@@ -10,7 +10,6 @@ import Data.List.Split (splitOn)
 -- Example Usage:
 -- putStrLn $ prettyPrint (One, ([-5000, 003 ,4, 52000, 2, 8, 7], [32, 0, -01, 300, 2, 1, 3]))
 -- putStrLn $ prettyPrint (One, ([-5000, 003 ,0, 52000, 2, 8, 7432], [34322, 0, -01, 300, 8, 123, 3]))
-
 prettyPrint :: Game -> Either String String
 prettyPrint game@(turn, board@(b:bs, t:ts))
     | length (b:bs) /= length (t:ts) = Left "Inputs are of unequal length!"
@@ -53,8 +52,8 @@ prettyPrintRows _ _ = Left "Inputs are of unequal length!"
 
 -- Game file format example:
 --One                   <- Player to move
---2,1,3,4,5,1,6           <- PLayer1 Rows [Man, ... , Cala]
---6,4,7,2,1,1,0           <- Player2 Rows [Cala, ..., Man]
+--2,1,3,4,5,6           <- PLayer1 Rows [Man, ... , Cala]
+--6,4,7,2,1,0           <- Player2 Rows [Cala, ..., Man]
 
 readGame :: String -> Either String Game
 readGame gameStr =
@@ -86,9 +85,9 @@ showGame :: Game -> Either String String
 showGame game@(player, (p1Rows, p2Rows)) = do
     validate game
     Right (show player ++ "\n" ++ l1 ++ "\n" ++ l2)
-  where
-    l1 = drop 1 $ init $ show p1Rows
-    l2 = drop 1 $ init $ show p2Rows
+    where
+        l1 = drop 1 $ init $ show p1Rows
+        l2 = drop 1 $ init $ show p2Rows
 
 writeGame :: Game -> FilePath -> IO (Either String ())
 writeGame game filePath = do
@@ -134,7 +133,6 @@ putGoodMove game depth = do
 putBestMove :: Game -> IO ()
 putBestMove game = do
     let player = fst game
-    
     case bestMoveWithOutcome game of
         Left msg -> putStrLn ("Invalid game: " ++ msg)
         Right (outcome, Nothing) ->
@@ -161,7 +159,6 @@ putBestMoveVerbose game = do
                               " on " ++ show move ++
                               " to force a draw")
 
---
 main :: IO ()
 main = do
     putStr "File Path?: "

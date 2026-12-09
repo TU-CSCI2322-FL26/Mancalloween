@@ -1,12 +1,16 @@
 module Mancala where
 
 import Data.Maybe
+import Data.Hashable (Hashable(..))
 
 type Game = (Player, Board) --Player whose turn it is
 type Board = ([Tile], [Tile])
 --fst is Player 1's side, of form [Man,  ... , Cala]
 --snd is Player 2's side, of form [Cala, ... , Man]
 data Player = One | Two deriving (Show, Eq, Ord)
+instance Hashable Player where
+    hashWithSalt salt One = hashWithSalt salt (0 :: Int)
+    hashWithSalt salt Two = hashWithSalt salt (1 :: Int)
 data Winner = Won Player | Draw deriving (Show, Eq)
 type Tile = Int -- # of marbles in tile
 type Move = Int -- index of Man moved on
@@ -47,11 +51,12 @@ checkWinnerTester game = do
     Right (checkWinner game)
 
 evalScoresForWinner :: Game -> Winner
-evalScoresForWinner (_, (p1, p2)) = 
-    let score1 = sum p1
-        score2 = sum p2
-    in  if(score1 == score2) then Draw
-        else if(score1>score2) then Won One else Won Two
+evalScoresForWinner (_, (p1, p2)) = aux (sum p1) (sum p2)
+  where
+    aux s1 s2
+      | s1 == s2 = Draw
+      | s1 > s2 = Won One
+      | otherwise = Won Two
 
 evalScoresForWinnerTester :: Game -> Either String Winner
 evalScoresForWinnerTester game = do
@@ -173,13 +178,6 @@ capture player pos@(side, i) board
                       currentStore <- getTile store cleared2
                       setTile store (currentStore + count + oppositeCount) cleared2
 
--- do a move wit all the things
-makeMove :: Game -> Move -> Maybe Game
-makeMove game move = case makeMoveTester game move of
-    Right nextGame -> Just nextGame
-    Left _ -> Nothing
-
--- Gives a descriptive error rather than Nothing.
 makeMoveTester :: Game -> Move -> Either String Game
 makeMoveTester game@(player, board) move = do
     validate game
@@ -194,13 +192,17 @@ makeMoveTester game@(player, board) move = do
                 emptyBoard <- require "Could not empty starting pit." (setTile start 0 board)
                 (newBoard, lastPos) <- require "Could not sow marbles." (sow player start marbles emptyBoard)
                 finalBoard <- require "Could not capture marbles." (capture player lastPos newBoard)
-                let nextPlayer =
-                        if lastPos == (player, storeIndex player)
-                        then player
-                        else otherPlayer player
+                let nextPlayer = if lastPos == (player, storeIndex player)
+                                 then player else otherPlayer player
                 Right (nextPlayer, finalBoard)
     where
         require msg = maybe (Left msg) Right
+
+-- do a move wit all the things
+makeMove :: Game -> Move -> Maybe Game
+makeMove game move = case makeMoveTester game move of
+    Right nextGame -> Just nextGame
+    Left _ -> Nothing
 
 legalMovesTester :: Game -> Either String [Move]
 legalMovesTester game = do
