@@ -1,12 +1,17 @@
 module Mancala where
 
 import Data.Maybe
+import Data.Hashable (Hashable(..))
 
 type Game = (Player, Board) --Player whose turn it is
 type Board = ([Tile], [Tile])
 --fst is Player 1's side, of form [Man,  ... , Cala]
 --snd is Player 2's side, of form [Cala, ... , Man]
 data Player = One | Two deriving (Show, Eq, Ord)
+instance Hashable Player where
+    hashWithSalt salt One = hashWithSalt salt (0 :: Int)
+    hashWithSalt salt Two = hashWithSalt salt (1 :: Int)
+
 data Winner = Won Player | Draw deriving (Show, Eq)
 type Tile = Int -- # of marbles in tile
 type Move = Int -- index of Man moved on
@@ -14,15 +19,20 @@ type Move = Int -- index of Man moved on
 type Position = (Player, Int)
 
 checkWinner :: Game -> Maybe Winner
-checkWinner (One, (p1,p2)) = if(any (/= 0) (take 6 p1)) then Nothing else Just $ evalScoresForWinner (One, (p1,p2))
-checkWinner (Two, (p1,p2)) = if(any (/= 0) (drop 1 p2)) then Nothing else Just $ evalScoresForWinner (Two, (p1,p2))
+checkWinner g = if gameIsOver g then Just $ evalScoresForWinner g else Nothing
+
+--returns True if game is over
+gameIsOver :: Game -> Bool
+gameIsOver (One, (p,_)) = all (== 0) (take 6 p)
+gameIsOver (Two, (_,p)) = all (== 0) (drop 1 p)
 
 evalScoresForWinner :: Game -> Winner
-evalScoresForWinner (_, (p1, p2)) = 
-    let score1 = sum p1
-        score2 = sum p2
-    in  if(score1 == score2) then Draw
-        else if(score1>score2) then Won One else Won Two
+evalScoresForWinner (_, (p1, p2)) = aux (sum p1) (sum p2)
+  where
+    aux s1 s2
+      | s1 == s2 = Draw
+      | s1 > s2 = Won One
+      | otherwise = Won Two
 
 -- Update tile at index
 updateTile :: [Tile] -> Int -> Int -> [Tile]
