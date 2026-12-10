@@ -1,7 +1,7 @@
 module Main where
 import Mancala
 import Solve
-import GameIO
+import GameIO hiding (main)
 import Data.List (intercalate)
 import Data.List.Split (splitOn)
 import Text.Read (readMaybe)
@@ -75,10 +75,10 @@ doMove :: [Flag] -> [String] -> IO ()
 doMove flags inputs = do
     game <- getGame flags
     let move = getMove flags
-    let modifiedGame = makeMove game move
-    case modifiedGame of 
-        Nothing -> putStrLn "Invalid Input Move Provided!"
-        Just (modifiedGame) -> 
+    let modifiedGame = makeMoveErrorChecked game move
+    case modifiedGame of
+        Left msg -> putStrLn ("Invalid Input Move Provided! " ++ msg)
+        Right modifiedGame ->
             if Verbose `elem` flags then 
                 putStrLn $ showGame $ modifiedGame
             else
@@ -177,9 +177,16 @@ prettyPrintMini game = unlines $ tail $ lines $ prettyPrint $ game
 
 -- Allows us to set a default game when one isn't provided.
 getGame :: [Flag] -> IO Game
-getGame [] = loadGame "testGames/defaultGame.txt"
-getGame (File str:_) = loadGame str
+getGame [] = loadChecked "testGames/defaultGame.txt"
+getGame (File str:_) = loadChecked str
 getGame (_:flags) = getGame flags
+
+loadChecked :: FilePath -> IO Game
+loadChecked path = do
+    result <- loadGameErrorChecked path
+    case result of
+        Left msg -> die msg
+        Right game -> return game
 
 -- Dispatch guarantees that flags contains a move 
 getMove :: [Flag] -> Int
